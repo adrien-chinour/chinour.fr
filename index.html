@@ -32,13 +32,19 @@ canvas:active{cursor:grabbing}
 <script>
 {
 const $=i=>document.getElementById(i),cv=$('c'),cx=cv.getContext('2d'),go=$('go'),nav=$('n'),D=Math.PI/180;
+// Anonymous statistics: nothing is kept in the browser, and the page works the same without them.
+const early=[];let track=(...e)=>early.push(e),opened=0;
+const secs=()=>Math.round((performance.now()-opened)/1000);
+import('./vigie/browser.js').then(({createVigie})=>{
+  const v=createVigie({project:'chinour',release:'1.0.0',endpoint:'/api/vigie',persist:false});
+  track=(n,d)=>v.event(n,d);early.forEach(e=>track(...e))}).catch(()=>{track=()=>{}});
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const O=(x,y,r)=>`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`;
 // Each drawing is only readable from one direction (yaw, pitch).
 const S=[
-{yaw:55,pitch:15,url:'https://starfall.chinour.fr',d:'M50 4L61 38L94 72L64 69L58 90L42 90L36 69L6 72L39 38Z'+O(50,46,5)},
-{yaw:150,pitch:-30,url:'https://cyclades.chinour.fr',d:'M8 34L50 10L92 34ZM20 40V80M40 40V80M60 40V80M80 40V80M8 87H92'},
-{yaw:-80,pitch:35,url:'https://adrien-chinour.github.io/vigie/',d:'M4 50Q50 4 96 50Q50 96 4 50Z'+O(50,50,14)}];
+{name:'starfall',yaw:55,pitch:15,url:'https://starfall.chinour.fr',d:'M50 4L61 38L94 72L64 69L58 90L42 90L36 69L6 72L39 38Z'+O(50,46,5)},
+{name:'cyclades',yaw:150,pitch:-30,url:'https://cyclades.chinour.fr',d:'M8 34L50 10L92 34ZM20 40V80M40 40V80M60 40V80M80 40V80M8 87H92'},
+{name:'vigie',yaw:-80,pitch:35,url:'https://adrien-chinour.github.io/vigie/',d:'M4 50Q50 4 96 50Q50 96 4 50Z'+O(50,50,14)}];
 const END={url:'https://github.com/adrien-chinour',d:O(50,50,44)+O(35,40,4)+'M57 41Q66 33 75 41M28 60Q50 86 72 60'};
 const N=110;
 const sample=(d,n)=>{const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);const L=p.getTotalLength();return Array.from({length:n},(_,i)=>{const q=p.getPointAtLength(L*(i+.5)/n);return[(q.x-50)/50,(q.y-50)/50]})};
@@ -54,11 +60,11 @@ const label=u=>{if(u){go.href=u;go.textContent=u.replace(/^https:\/\/|\/$/g,'')}
 const marks=()=>{nav.hidden=!g.found.length;S.forEach((_,i)=>$('n'+i).disabled=!g.found.includes(i))};
 // A drawing also reads mirrored from behind, so both sides count.
 const near=k=>{const a=g.yaw*D,b=g.pitch*D,s=S[k].dir,c=-Math.cos(b)*Math.sin(a)*s[0]+Math.sin(b)*s[1]+Math.cos(b)*Math.cos(a)*s[2];return{deg:Math.acos(Math.min(1,Math.abs(c)))/D,back:c<0}};
-const turn=(k,back)=>{let y=S[k].yaw+(back?180:0);y+=360*Math.round((g.yaw-y)/360);g.to={yaw:y,pitch:back?-S[k].pitch:S[k].pitch};g.vy=g.vp=0;g.lock=k;g.leave=-1;if(!g.found.includes(k))g.found.push(k);marks();label(S[k].url)};
+const turn=(k,back)=>{let y=S[k].yaw+(back?180:0);y+=360*Math.round((g.yaw-y)/360);g.to={yaw:y,pitch:back?-S[k].pitch:S[k].pitch};g.vy=g.vp=0;g.lock=k;g.leave=-1;if(!g.found.includes(k)){g.found.push(k);track('drawing_found',{drawing:S[k].name,rank:g.found.length,secs:secs()})}marks();label(S[k].url)};
 const free=()=>{
-  if(!g.opened){g.opened=true;return}
+  if(!g.opened){g.opened=true;track('cloud_opened',{secs:secs()});opened=performance.now();return}
   if(g.ending){g.ending=false;label();return}
-  if(g.lock>=0){g.leave=g.lock;g.lock=-1;g.to=null;label();if(g.found.length===S.length&&!g.done){g.done=g.ending=true;g.drag=null;label(END.url)}}};
+  if(g.lock>=0){g.leave=g.lock;g.lock=-1;g.to=null;label();if(g.found.length===S.length&&!g.done){g.done=g.ending=true;track('puzzle_solved',{secs:secs()});g.drag=null;label(END.url)}}};
 const seek=lim=>{if(g.lock>=0||g.ending||g.open<.9)return;S.forEach((_,k)=>{const q=near(k);if(g.leave===k){if(q.deg>16)g.leave=-1}else if(q.deg<lim)turn(k,q.back)})};
 const rot=(dy,dp)=>{g.yaw+=dy;g.pitch=Math.max(-85,Math.min(85,g.pitch+dp))};
 
@@ -72,6 +78,7 @@ cv.addEventListener('keydown',e=>{const m={ArrowLeft:[-4,0],ArrowRight:[4,0],Arr
   if(!m&&e.key!=='Enter'&&e.key!==' ')return;e.preventDefault();
   if(!g.opened||(m&&(g.lock>=0||g.ending))){free();return}
   if(m){rot(...m);seek(5)}});
+go.addEventListener('click',()=>track('link_opened',{to:go.textContent}));
 nav.addEventListener('click',e=>{const i=+e.target.id.slice(1);if(e.target.id){g.ending=false;turn(i,near(i).back)}});
 
 let W,H,R,ink,hot;
